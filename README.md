@@ -30,12 +30,21 @@ If you load several files, they are merged and duplicate host, plugin and port e
   - hosts that are fully remediated
   - progress for each host
   - an undo button for each fix
+- **Compare scans.** Load the previous scan as a baseline to see:
+  - fixed findings, confirmed by rescan
+  - new findings, still-open findings and hosts that weren't rescanned
+  - the net change by severity
+  - fix actions marked Done that are still detected
+
+  It also offers to mark Done any fixes the rescan fully cleared.
+- **Due dates.** Set the number of days per severity on the Settings tab. Overdue and due-soon badges, an "Overdue only" filter and due-date columns run through the views, CSVs and PDFs.
+- **Session file.** Save your Done marks, report details and due-date settings to a .json file and load it later, on another machine or by a teammate. It contains no scan data.
 - **Overview.** Severity counts, exploitable findings, the fixes that clear the most findings, the most exposed hosts, and patch age buckets. It warns about hosts that were scanned without credentials.
 - **Hosts.** A worksheet for each host, listing its fix actions by severity.
 - **Vulnerabilities.** A view for each plugin with the synopsis, solution, CVEs and the plugin output for each host.
 - **Exports.**
   - CSV: fix plan, findings worksheet with Status and Comments columns, remediated list, and a CSV for each host or fix
-  - PDF: remediation progress report, open fix plan, and host worksheet. Each report has a header on every page and an optional marking (for example, CUI) at the top and bottom.
+  - PDF: remediation progress report, open fix plan, scan comparison, and host worksheet. Each report has a header on every page and an optional marking (for example, CUI) at the top and bottom.
 
 ### PDF export
 
@@ -44,9 +53,10 @@ The PDF buttons open the browser's print dialog. Choose **Save as PDF** or **Mic
 ## Notes
 
 - **CAT levels.** CAT comes from the plugin's STIG severity. If a plugin has none, it is worked out from Nessus severity (Critical/High = CAT I, Medium = CAT II, Low = CAT III) and shown with a dashed outline.
-- **Done marks.** These are saved in that browser's local storage only. They are lost if browser data is cleared, or if you use another machine. Export the remediated CSV to keep a record.
+- **Done marks.** These are saved in that browser's local storage. Use **Settings > Save session file** to keep them, move them to another machine or share them.
+- **Scan comparison.** Findings are matched by host, plugin, port and protocol. A finding counts as fixed only if its host appears in the current scan. Hosts whose IP changes between scans (DHCP) show up as not rescanned in the baseline and new in the current scan.
 - **Remediated status.** This is attested by the engineer who marks it. Confirm closure with the next ACAS scan.
-- **Scan data.** Never commit scan files to this repo. `.gitignore` excludes `.nessus`, `.csv` and `.pdf`.
+- **Scan data.** Never commit scan files to this repo. `.gitignore` excludes `.nessus`, `.csv`, `.pdf` and `.json` (session files).
 
 ## Versioning
 

@@ -91,6 +91,15 @@ a.lk{color:var(--link);cursor:pointer}
 .pbar{height:16px;background:var(--soft);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:6px}
 .pbar div{height:100%;background:#1f9d55}
 .mini{height:10px;min-width:80px;background:var(--soft);border-radius:5px;overflow:hidden}.mini div{height:100%;background:#1f9d55}
+.od{color:#fff;background:var(--accent);border-radius:4px;padding:1px 7px;font-size:12px;font-weight:600;white-space:nowrap}
+.ds{color:#111;background:var(--c1);border-radius:4px;padding:1px 7px;font-size:12px;font-weight:600;white-space:nowrap}
+.dn{color:var(--mute);font-size:12px;white-space:nowrap}
+.ok{border:1px solid #1f9d55;background:color-mix(in srgb,#1f9d55 12%,transparent);border-radius:6px;padding:8px 12px;margin:10px 0;font-size:14px}
+.sla{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;max-width:760px}
+.sla select{font:inherit;font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--soft);color:var(--ink)}
+details.sec{border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:0 12px}
+details.sec>summary{cursor:pointer;padding:10px 0;font-weight:600;font-size:16px}
+.rp .od,.rp .ds{font-size:8pt}
 #printArea{display:none}
 @media print{
  body>*:not(#printArea){display:none!important}
@@ -125,12 +134,14 @@ a.lk{color:var(--link);cursor:pointer}
 </head>
 <body>
 <header>
-  <div><h1><b>ACAS</b> Report Reader</h1><div class="sub">v1.0.0 · Runs entirely in this browser. No network, nothing is uploaded.</div></div>
+  <div><h1><b>ACAS</b> Report Reader</h1><div class="sub">v1.1.0 · Runs entirely in this browser. No network, nothing is uploaded.</div></div>
   <div class="sp"></div>
   <button class="pri" id="btnLoad">Load scan files</button>
   <button id="btnSample">Load sample data</button>
   <button id="btnClear">Clear</button>
-  <input type="file" id="fileIn" multiple accept=".nessus,.xml,.csv" hidden>
+  <input type="file" id="fileIn" multiple accept=".nessus,.xml,.csv,.json" hidden>
+  <input type="file" id="baseIn" multiple accept=".nessus,.xml,.csv" hidden>
+  <input type="file" id="sessIn" accept=".json" hidden>
 </header>
 <main>
   <div id="empty" class="drop">
@@ -149,15 +160,18 @@ a.lk{color:var(--link);cursor:pointer}
       <label class="chip"><input type="checkbox" data-sev="1" checked><span class="dot s1"></span>Low</label>
       <label class="chip"><input type="checkbox" data-sev="0"><span class="dot s0"></span>Info</label>
       <label class="chip"><input type="checkbox" id="fExp">Exploit available</label>
+      <label class="chip"><input type="checkbox" id="fOver">Overdue only</label>
       <label class="chip"><input type="checkbox" id="fDone">Hide done</label>
     </div>
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="overview">Overview</button>
       <button role="tab" data-tab="fix">Fix Plan</button>
       <button role="tab" data-tab="rem">Remediated</button>
+      <button role="tab" data-tab="cmp">Compare scans</button>
       <button role="tab" data-tab="hosts">Hosts</button>
       <button role="tab" data-tab="vulns">Vulnerabilities</button>
       <button role="tab" data-tab="export">Export</button>
+      <button role="tab" data-tab="settings">Settings</button>
     </div>
     <div class="view" id="view"></div>
   </div>
@@ -179,9 +193,13 @@ const saveDone=()=>{try{localStorage.setItem('acasrr.done',JSON.stringify([...DO
 let META={sys:'',by:'',mark:''};
 try{Object.assign(META,JSON.parse(localStorage.getItem('acasrr.meta')||'{}'))}catch(e){}
 const saveMeta=()=>{try{localStorage.setItem('acasrr.meta',JSON.stringify(META))}catch(e){}};
+const APPV='1.1.0';
+let SLA={days:{4:21,3:30,2:90,1:180},basis:'patch'};
+try{const s=JSON.parse(localStorage.getItem('acasrr.sla')||'null');if(s&&s.days)SLA={days:{...SLA.days,...s.days},basis:s.basis||'patch'}}catch(e){}
+const saveSLA=()=>{try{localStorage.setItem('acasrr.sla',JSON.stringify(SLA))}catch(e){}};
 const fmtDT=s=>{if(!s)return 'Unknown';const d=new Date(s);return isNaN(d)?'Unknown':d.toLocaleDateString()+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};
 const pct=(a,b)=>b?Math.round(a/b*1000)/10:0;
-const S={all:new Map(),hostInfo:new Map(),files:[],tab:'fix',open:new Set(),openHost:null,openPlugin:null,agg:null};
+const S={all:new Map(),base:new Map(),baseFiles:[],hostInfo:new Map(),files:[],tab:'fix',open:new Set(),openHost:null,openPlugin:null,agg:null};
 
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',2600)}
 
@@ -217,7 +235,9 @@ function mk(r){
   if(['I','II','III'].includes(s)){f.cat=s;f.catDerived=false}else{f.cat=f.sev>=3?'I':f.sev===2?'II':f.sev===1?'III':'';f.catDerived=true}
   f.iavms=[...new Set([...String(f.iavm||'').matchAll(/(IAV[ABT])\s*[:#]?\s*(\d{4}-[ABT]-\d{4})/gi)].map(m=>m[1].toUpperCase()+' '+m[2].toUpperCase()))];
   f.cves=[...new Set((f.cves||[]).flatMap(c=>String(c).split(/[\s,]+/)).filter(c=>/^CVE-/i.test(c)))];
-  f.patchD=pDate(f.patchDate)||pDate(f.vulnDate);
+  f.protocol=String(f.protocol||'').toLowerCase();f.port=String(f.port??'');
+  f.vulnD=pDate(f.vulnDate);f.firstD=pDate(f.firstSeen);
+  f.patchD=pDate(f.patchDate)||f.vulnD;
   f.age=f.patchD?Math.max(0,Math.floor((Date.now()-f.patchD)/864e5)):null;
   f.output=String(f.output||'').replace(/<\/?plugin_output>/g,'').trim();
   Object.assign(f,extract(f.output));
@@ -279,7 +299,7 @@ function fromCSV(text,src){
     dns:ix(['dns name','fqdn','dns']),nb:ix(['netbios name','netbios']),out:ix(['plugin text','plugin output','output']),
     syn:ix(['synopsis']),desc:ix(['description']),sol:ix(['solution']),see:ix(['see also']),stig:ix(['stig severity']),
     vpr:ix(['vulnerability priority rating','vpr']),cvss3:ix(['cvss v3 base score','cvss v3.0 base score']),cve:ix(['cve']),
-    xref:ix(['cross references','xref']),pp:ix(['patch publication date']),vp:ix(['vuln publication date']),os:ix(['operating system','os'])};
+    xref:ix(['cross references','xref']),pp:ix(['patch publication date']),vp:ix(['vuln publication date']),os:ix(['operating system','os']),first:ix(['first discovered','first seen'])};
   if(C.pid<0||C.ip<0)throw new Error('CSV needs "Plugin" and "IP Address" (or "Host") columns');
   const v=(r,i)=>i>=0?(r[i]||''):'';
   const out=[];
@@ -291,7 +311,7 @@ function fromCSV(text,src){
       port:v(r,C.port),protocol:v(r,C.proto),pluginId:v(r,C.pid),pluginName:v(r,C.name),family:v(r,C.fam),sev:sevN,
       stig:v(r,C.stig),iavm:v(r,C.xref),cves:[v(r,C.cve)],cvss3:v(r,C.cvss3),vpr:v(r,C.vpr),exploit:/^y/i.test(v(r,C.exp)),
       synopsis:v(r,C.syn),description:v(r,C.desc),solution:v(r,C.sol),seeAlso:v(r,C.see),output:v(r,C.out),
-      patchDate:v(r,C.pp),vulnDate:v(r,C.vp),src}));
+      patchDate:v(r,C.pp),vulnDate:v(r,C.vp),firstSeen:v(r,C.first),src}));
   }
   return out;
 }
@@ -301,9 +321,31 @@ function ingest(list,src,label){
   let n=0;for(const f of list){if(!S.all.has(f.key))n++;S.all.set(f.key,f)}
   S.files.push(`${label||src} (${list.length.toLocaleString()} rows, ${n.toLocaleString()} new)`);
 }
+function ingestBase(list,label){
+  for(const f of list)S.base.set(f.key,f);
+  S.baseFiles.push(`${label} (${list.length.toLocaleString()} rows)`);
+}
+function applySLA(){
+  const now=new Date();now.setHours(0,0,0,0);
+  const set=f=>{
+    const d=SLA.days[f.sev];
+    const b=SLA.basis==='first'?(f.firstD||f.patchD):SLA.basis==='vuln'?(f.vulnD||f.patchD):f.patchD;
+    if(f.sev>0&&b&&d>0){const due=new Date(b);due.setHours(0,0,0,0);due.setDate(due.getDate()+(+d));f.due=due;f.dueIn=Math.round((due-now)/864e5)}
+    else{f.due=null;f.dueIn=null}
+  };
+  for(const f of S.all.values())set(f);
+  for(const f of S.base.values())set(f);
+}
+const isOver=f=>f.dueIn!=null&&f.dueIn<0&&!DONE.has(f.fixId);
+function dueBadge(d,done){
+  if(done||d==null)return '';
+  if(d<0)return `<span class="od">Overdue ${-d}d</span>`;
+  if(d<=7)return `<span class="ds">Due in ${d}d</span>`;
+  return `<span class="dn">Due in ${d}d</span>`;
+}
 function buildHostInfo(){
   S.hostInfo=new Map();
-  for(const f of S.all.values()){
+  for(const f of [...S.base.values(),...S.all.values()]){
     let h=S.hostInfo.get(f.hostKey);
     if(!h){h={key:f.hostKey,ip:f.ip,fqdn:f.fqdn,netbios:f.netbios,os:f.os,cred:f.cred};S.hostInfo.set(f.hostKey,h)}
     h.ip||=f.ip;h.fqdn||=f.fqdn;h.netbios||=f.netbios;h.os||=f.os;h.cred||=f.cred;
@@ -311,42 +353,57 @@ function buildHostInfo(){
     if(f.pluginId==='11936'&&!h.os){const m=f.output.match(/Remote operating system\s*:\s*(.+)/i);if(m)h.os=m[1].trim()}
   }
 }
-async function loadFiles(files){
+async function loadFiles(files,target){
   for(const file of files){
     try{
       const text=await file.text();
+      if(/\.json$/i.test(file.name)||/^\s*\{/.test(text)){loadSession(text,file.name);continue}
       const isCsv=/\.csv$/i.test(file.name)||!/^\s*</.test(text);
-      ingest(isCsv?fromCSV(text,file.name):parseNessus(text,file.name),file.name);
-    }catch(e){toast(`${file.name}: ${e.message}`);S.files.push(`${file.name}: could not read (${e.message})`)}
+      const list=isCsv?fromCSV(text,file.name):parseNessus(text,file.name);
+      target==='base'?ingestBase(list,file.name):ingest(list,file.name);
+    }catch(e){toast(`${file.name}: ${e.message}`);if(target!=='base')S.files.push(`${file.name}: could not read (${e.message})`)}
   }
+  refresh();
+}
+
+/* ---------- session file ---------- */
+function sessionJSON(){return JSON.stringify({app:'acas-report-reader',version:APPV,saved:new Date().toISOString(),meta:META,sla:SLA,done:[...DONE.values()]},null,1)}
+function loadSession(text,name){
+  let o;try{o=JSON.parse(String(text).replace(/^\uFEFF/,''))}catch(e){toast('Session file is not valid JSON');return}
+  if(!o||o.app!=='acas-report-reader'){toast(`${name||'File'} is not an ACAS Report Reader session`);return}
+  let n=0;
+  if(Array.isArray(o.done))for(const d of o.done){if(d&&d.id){if(!DONE.has(d.id))n++;DONE.set(d.id,d)}}
+  if(o.meta)Object.assign(META,o.meta);
+  if(o.sla&&o.sla.days)SLA={days:{...SLA.days,...o.sla.days},basis:o.sla.basis||SLA.basis};
+  saveDone();saveMeta();saveSLA();
+  toast(`Session loaded: ${(o.done||[]).length} done marks (${n} new), report details and due-date settings`);
   refresh();
 }
 const hostName=h=>h.fqdn||h.netbios||h.ip||h.key;
 const hostShort=h=>(h.netbios||(h.fqdn||'').split('.')[0]||h.ip||h.key);
 
 /* ---------- filtering + aggregation ---------- */
-function filtered(ignoreHide){
+function passFn(ignoreHide,ignoreOver){
   const q=$('#q').value.trim().toLowerCase();const terms=q?q.split(/\s+/):[];
   const sev=new Set([...document.querySelectorAll('[data-sev]')].filter(c=>c.checked).map(c=>+c.dataset.sev));
-  const exp=$('#fExp').checked,hd=!ignoreHide&&$('#fDone').checked;
-  const out=[];
-  for(const f of S.all.values()){
-    if(!sev.has(f.sev))continue;if(exp&&!f.exploit)continue;if(hd&&DONE.has(f.fixId))continue;
-    if(terms.length&&!terms.every(t=>f.hay.includes(t)))continue;
-    out.push(f);
-  }
+  const exp=$('#fExp').checked,hd=!ignoreHide&&$('#fDone').checked,ov=!ignoreOver&&$('#fOver').checked;
+  return f=>sev.has(f.sev)&&!(exp&&!f.exploit)&&!(hd&&DONE.has(f.fixId))&&!(ov&&!isOver(f))&&(!terms.length||terms.every(t=>f.hay.includes(t)));
+}
+function filtered(ignoreHide,ignoreOver){
+  const p=passFn(ignoreHide,ignoreOver);const out=[];
+  for(const f of S.all.values())if(p(f))out.push(f);
   return out;
 }
 function aggregate(list){
   const hosts=new Map(),plugins=new Map(),groups=new Map();const c=[0,0,0,0,0];
   for(const f of list){
     c[f.sev]++;
-    let h=hosts.get(f.hostKey);if(!h){h={...S.hostInfo.get(f.hostKey),items:[],c:[0,0,0,0,0],groups:new Set(),score:0};hosts.set(f.hostKey,h)}
-    h.items.push(f);h.c[f.sev]++;h.groups.add(f.fixId);h.score+=W[f.sev];
+    let h=hosts.get(f.hostKey);if(!h){h={...S.hostInfo.get(f.hostKey),items:[],c:[0,0,0,0,0],groups:new Set(),score:0,over:0};hosts.set(f.hostKey,h)}
+    h.items.push(f);h.c[f.sev]++;h.groups.add(f.fixId);h.score+=W[f.sev];if(isOver(f))h.over++;
     let p=plugins.get(f.pluginId);if(!p){p={id:f.pluginId,name:f.pluginName,sev:f.sev,f0:f,items:[],hosts:new Set()};plugins.set(f.pluginId,p)}
     p.items.push(f);p.hosts.add(f.hostKey);if(f.sev>p.sev)p.sev=f.sev;
-    let g=groups.get(f.fixId);if(!g){g={id:f.fixId,title:f.fix,items:[],hosts:new Set(),plugins:new Map(),sev:0,iav:new Set(),exploit:false,score:0,maxAge:null};groups.set(f.fixId,g)}
-    g.items.push(f);g.hosts.add(f.hostKey);g.score+=W[f.sev];if(f.sev>g.sev)g.sev=f.sev;f.iavms.forEach(x=>g.iav.add(x));if(f.exploit)g.exploit=true;
+    let g=groups.get(f.fixId);if(!g){g={id:f.fixId,title:f.fix,items:[],hosts:new Set(),plugins:new Map(),sev:0,iav:new Set(),exploit:false,score:0,maxAge:null,dueIn:null,due:null};groups.set(f.fixId,g)}
+    g.items.push(f);if(f.dueIn!=null&&(g.dueIn==null||f.dueIn<g.dueIn)){g.dueIn=f.dueIn;g.due=f.due}g.hosts.add(f.hostKey);g.score+=W[f.sev];if(f.sev>g.sev)g.sev=f.sev;f.iavms.forEach(x=>g.iav.add(x));if(f.exploit)g.exploit=true;
     if(f.age!=null&&(g.maxAge==null||f.age>g.maxAge))g.maxAge=f.age;
     if(!g.plugins.has(f.pluginId))g.plugins.set(f.pluginId,f);
   }
@@ -367,16 +424,16 @@ function aggregate(list){
 
 /* ---------- views ---------- */
 function refresh(){
-  buildHostInfo();
+  buildHostInfo();applySLA();
   const has=S.all.size>0;
   $('#empty').hidden=has;$('#app').hidden=!has;
-  $('#files').textContent=S.files.length?'Loaded: '+S.files.join('  ·  '):'';
+  $('#files').textContent=(S.files.length?'Current: '+S.files.join('  ·  '):'')+(S.baseFiles.length?'   |   Baseline: '+S.baseFiles.join('  ·  '):'');
   if(has)render();
 }
 function render(){
   S.agg=aggregate(filtered());
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===S.tab));
-  $('#view').innerHTML=({overview:vOverview,fix:vFix,rem:vRem,hosts:vHosts,vulns:vVulns,export:vExport})[S.tab]();
+  $('#view').innerHTML=({overview:vOverview,fix:vFix,rem:vRem,cmp:vCompare,hosts:vHosts,vulns:vVulns,export:vExport,settings:vSettings})[S.tab]();
 }
 function sevStrip(c){const t=c.reduce((a,b)=>a+b,0)||1;return [4,3,2,1,0].filter(s=>c[s]).map(s=>`<div class="s${s}" style="width:${c[s]/t*100}%" title="${SEVN[s]}: ${c[s]}"></div>`).join('')}
 
@@ -392,7 +449,7 @@ function vOverview(){
   return `<div class="cards">
     ${card(A.hosts.size,'Hosts with findings')}${card(A.list.length,'Findings in view')}
     ${card(A.c[4],'Critical')}${card(A.c[3],'High')}${card(A.c[2],'Medium')}${card(A.c[1],'Low')}
-    ${card(catI,'CAT I')}${card(exp,'Exploit available')}${card(A.G.length,'Fix actions')}
+    ${card(catI,'CAT I')}${card(exp,'Exploit available')}${card(A.G.length,'Fix actions')}${card(A.list.filter(isOver).length,'Overdue (open)')}${card(A.list.filter(f=>!DONE.has(f.fixId)&&f.dueIn!=null&&f.dueIn>=0&&f.dueIn<=7).length,'Due within 7 days')}
   </div>
   <div class="strip">${sevStrip(A.c)}</div>
   <div class="legend">${[4,3,2,1,0].map(s=>`<span><span class="sev s${s}">${SEVN[s]}</span> ${A.c[s].toLocaleString()}</span>`).join('')}</div>
@@ -420,7 +477,7 @@ function vFix(){
       <label class="ck" title="Mark this fix done (saved in this browser)"><input type="checkbox" data-done="${esc(g.id)}" ${DONE.has(g.id)?'checked':''}>Done</label>
       ${sevPill(g.sev)} ${catPill(g.rec)}
       <span class="t">${esc(g.title)}</span>
-      <span class="m">${g.hosts.size} host${g.hosts.size>1?'s':''} · ${g.items.length} finding${g.items.length>1?'s':''} · ${g.plugins.size} plugin${g.plugins.size>1?'s':''}${g.exploit?' · <b style="color:var(--accent)">exploit</b>':''}${g.maxAge!=null?` · oldest patch ${g.maxAge}d`:''}</span>
+      <span class="m">${g.hosts.size} host${g.hosts.size>1?'s':''} · ${g.items.length} finding${g.items.length>1?'s':''} · ${g.plugins.size} plugin${g.plugins.size>1?'s':''}${g.exploit?' · <b style="color:var(--accent)">exploit</b>':''}${g.maxAge!=null?` · oldest patch ${g.maxAge}d`:''}</span> ${dueBadge(g.dueIn,DONE.has(g.id))}
       <span aria-hidden="true">${op?'▾':'▸'}</span>
     </div>${op?`<div class="gb">${fixBody(g)}</div>`:''}</div>`}).join('')}`;
 }
@@ -448,12 +505,12 @@ function fixBody(g){
 function vHosts(){
   const A=S.agg;
   return `<div class="row"><b>${A.H.length} hosts</b><span class="mute">sorted by weighted risk. Click a host to open its worksheet.</span></div>
-  <div class="scroll"><table class="stack"><thead><tr><th>Host</th><th>IP</th><th>OS</th><th>Creds</th><th class="r">Crit</th><th class="r">High</th><th class="r">Med</th><th class="r">Low</th><th class="r">Fix actions</th></tr></thead><tbody>
+  <div class="scroll"><table class="stack"><thead><tr><th>Host</th><th>IP</th><th>OS</th><th>Creds</th><th class="r">Crit</th><th class="r">High</th><th class="r">Med</th><th class="r">Low</th><th class="r">Overdue</th><th class="r">Fix actions</th></tr></thead><tbody>
   ${A.H.map(h=>`<tr class="click" data-host-row="${esc(h.key)}"><td><b>${esc(hostShort(h))}</b><div class="mute">${esc(h.fqdn&&h.fqdn!==hostShort(h)?h.fqdn:'')}</div></td><td>${esc(h.ip)}</td><td>${esc(h.os)}</td>
     <td>${h.cred==='no'?'<b style="color:var(--accent)">No</b>':h.cred==='yes'?'Yes':'<span class="mute">?</span>'}</td>
     ${[4,3,2,1].map(s=>`<td class="r">${h.c[s]?`<span class="sev s${s}" style="min-width:34px">${h.c[s]}</span>`:'<span class="mute">0</span>'}</td>`).join('')}
-    <td class="r">${h.groups.size}</td></tr>
-    ${S.openHost===h.key?`<tr><td colspan="9" style="background:var(--soft)">${hostBody(h)}</td></tr>`:''}`).join('')}
+    <td class="r">${h.over?`<span class="od">${h.over}</span>`:'<span class="mute">0</span>'}</td><td class="r">${h.groups.size}</td></tr>
+    ${S.openHost===h.key?`<tr><td colspan="10" style="background:var(--soft)">${hostBody(h)}</td></tr>`:''}`).join('')}
   </tbody></table></div>`;
 }
 function hostBody(h){
@@ -489,15 +546,15 @@ function pluginBody(p){
 }
 
 /* ---------- export ---------- */
-const COLS=['Host','IP','FQDN','OS','Plugin ID','Plugin Name','Fix Action','Severity','CAT','IAVM','CVEs','Port','Path','Installed Version','Fixed Version','Solution','Patch Published','Patch Age (days)','Exploit Available','Status','Comments'];
-const row=f=>{const h=S.hostInfo.get(f.hostKey)||{};return [hostShort(h),h.ip,h.fqdn,h.os,f.pluginId,f.pluginName,f.fix,SEVN[f.sev],f.cat?'CAT '+f.cat:'',f.iavms.join('; '),f.cves.join('; '),f.port&&f.port!=='0'?f.port+'/'+f.protocol:'',f.path,f.inst,f.fixed,f.solution,fmtD(f.patchD),f.age??'',f.exploit?'Yes':'No',DONE.has(f.fixId)?'Done':'Open','']};
+const COLS=['Host','IP','FQDN','OS','Plugin ID','Plugin Name','Fix Action','Severity','CAT','IAVM','CVEs','Port','Path','Installed Version','Fixed Version','Solution','Patch Published','Patch Age (days)','Due Date','Days Until Due','Exploit Available','Status','Comments'];
+const row=f=>{const h=S.hostInfo.get(f.hostKey)||{};return [hostShort(h),h.ip,h.fqdn,h.os,f.pluginId,f.pluginName,f.fix,SEVN[f.sev],f.cat?'CAT '+f.cat:'',f.iavms.join('; '),f.cves.join('; '),f.port&&f.port!=='0'?f.port+'/'+f.protocol:'',f.path,f.inst,f.fixed,f.solution,fmtD(f.patchD),f.age??'',fmtD(f.due),f.dueIn??'',f.exploit?'Yes':'No',DONE.has(f.fixId)?'Done':'Open','']};
 const csvCell=v=>{v=String(v??'');return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const toCSV=rows=>rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
 function findingsCSV(list){return toCSV([COLS,...[...list].sort((a,b)=>b.sev-a.sev||a.hostKey.localeCompare(b.hostKey,undefined,{numeric:true})).map(row)])}
-function planCSV(){return toCSV([['Fix Action','Max Severity','CAT','Hosts','Findings','Plugins','IAVM','Exploit','Oldest Patch (days)','Recommended Solution','Host List','Status'],
-  ...S.agg.G.map(g=>[g.title,SEVN[g.sev],g.rec.cat?'CAT '+g.rec.cat:'',g.hosts.size,g.items.length,[...g.plugins.keys()].join('; '),[...g.iav].join('; '),g.exploit?'Yes':'No',g.maxAge??'',g.rec.solution,[...g.hosts].map(k=>hostShort(S.hostInfo.get(k)||{key:k})).join('; '),DONE.has(g.id)?'Done':'Open'])])}
+function planCSV(){return toCSV([['Fix Action','Max Severity','CAT','Hosts','Findings','Plugins','IAVM','Exploit','Oldest Patch (days)','Earliest Due','Days Until Due','Recommended Solution','Host List','Status'],
+  ...S.agg.G.map(g=>[g.title,SEVN[g.sev],g.rec.cat?'CAT '+g.rec.cat:'',g.hosts.size,g.items.length,[...g.plugins.keys()].join('; '),[...g.iav].join('; '),g.exploit?'Yes':'No',g.maxAge??'',fmtD(g.due),g.dueIn??'',g.rec.solution,[...g.hosts].map(k=>hostShort(S.hostInfo.get(k)||{key:k})).join('; '),DONE.has(g.id)?'Done':'Open'])])}
 function download(name,text){
-  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Saved '+name)}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([/\.json$/i.test(name)?text:'\uFEFF'+text],{type:/\.json$/i.test(name)?'application/json':'text/csv'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Saved '+name)}
   catch(e){toast('Download blocked here. Use Copy instead.')}
 }
 async function copy(text,what){
@@ -512,7 +569,7 @@ function vExport(){
    <div class="card"><b>Findings worksheet</b><p class="mute">One row per host and plugin, with path and installed/fixed version pulled from plugin output. ${S.agg.list.length.toLocaleString()} rows.</p><div class="row"><button class="pri" data-dl="find">Download CSV</button><button data-cp="find">Copy CSV</button></div></div>
   </div>
   <h3 style="margin-top:18px">PDF reports</h3><p class="mute">These open the print dialog. Choose <b>Save as PDF</b> (or Microsoft Print to PDF) as the printer. Set the system name, preparer and marking on the Remediated tab.</p>
-  <div class="row"><button class="pri" data-pdf="progress">Remediation progress PDF</button><button data-pdf="plan">Open fix plan PDF</button></div>
+  <div class="row"><button class="pri" data-pdf="progress">Remediation progress PDF</button><button data-pdf="plan">Open fix plan PDF</button>${S.base.size?'<button data-pdf="compare">Scan comparison PDF</button>':''}</div>
   <p class="mute" style="margin-top:14px">"Done" marks are saved in this browser only. Clear them here: <button data-act="clearDone">Clear all done marks</button></p>`;
 }
 
@@ -525,7 +582,7 @@ function progress(){
   const hosts=A.H.map(h=>{const d=h.items.filter(isD).length;return {h,d,t:h.items.length,o:h.items.length-d}}).sort((a,b)=>b.o-a.o||a.h.key.localeCompare(b.h.key,undefined,{numeric:true}));
   const dg=A.G.filter(g=>DONE.has(g.id)).sort((a,b)=>String(DONE.get(b.id).at||'').localeCompare(String(DONE.get(a.id).at||'')));
   const og=A.G.filter(g=>!DONE.has(g.id));
-  return {A,sevT,sevD,catT,catD,fD,fT:A.list.length,hosts,dg,og,clean:hosts.filter(x=>x.o===0).length};
+  return {A,sevT,sevD,catT,catD,fD,fT:A.list.length,hosts,dg,og,clean:hosts.filter(x=>x.o===0).length,overG:og.filter(g=>g.dueIn!=null&&g.dueIn<0).length};
 }
 function vRem(){
   const R=progress();
@@ -537,7 +594,7 @@ function vRem(){
     <label class="fld">Prepared by<input id="mBy" value="${esc(META.by)}"></label>
     <label class="fld">Marking (top and bottom of PDF)<input id="mMark" value="${esc(META.mark)}" placeholder="e.g. CUI"></label></div>
   <div class="prog"><div class="pn">${p}%</div><div style="flex:1 1 300px"><div><b>${R.fD.toLocaleString()} of ${R.fT.toLocaleString()} findings remediated</b> <span class="mute">· ${R.dg.length} of ${R.A.G.length} fix actions done</span></div><div class="pbar"><div style="width:${p}%"></div></div></div></div>
-  <div class="cards">${[4,3,2,1,0].filter(s=>R.sevT[s]).map(s=>card(`${R.sevD[s]}/${R.sevT[s]}`,SEVN[s]+' remediated')).join('')}${card(`${R.catD}/${R.catT}`,'CAT I remediated')}${card(`${R.clean}/${R.hosts.length}`,'Hosts fully remediated')}</div>
+  <div class="cards">${[4,3,2,1,0].filter(s=>R.sevT[s]).map(s=>card(`${R.sevD[s]}/${R.sevT[s]}`,SEVN[s]+' remediated')).join('')}${card(`${R.catD}/${R.catT}`,'CAT I remediated')}${card(`${R.clean}/${R.hosts.length}`,'Hosts fully remediated')}${card(R.overG,'Open fix actions overdue')}${S.base.size?card(compare().fixed.length,'Confirmed fixed by rescan'):''}</div>
   <div class="row" style="margin-top:14px"><button class="pri" data-pdf="progress">Progress report PDF</button><button data-dl="rem">Download remediated CSV</button><button data-cp="rem">Copy remediated CSV</button>
     <span class="mute">Search and severity filters apply here. "Hide done" does not.</span></div>
   <div class="two">
@@ -556,23 +613,115 @@ function vRem(){
 function remCSV(){const R=progress();return toCSV([['Marked Done','Fix Action','Max Severity','CAT','Hosts','Findings','Plugins','IAVM','Host List'],
   ...R.dg.map(g=>[fmtDT(DONE.get(g.id).at),g.title,SEVN[g.sev],g.rec.cat?'CAT '+g.rec.cat:'',g.hosts.size,g.items.length,[...g.plugins.keys()].join('; '),[...g.iav].join('; '),[...g.hosts].map(k=>hostShort(S.hostInfo.get(k)||{key:k})).join('; ')])])}
 
+/* ---------- scan comparison ---------- */
+function groupList(list){
+  const m=new Map();
+  for(const f of list){let g=m.get(f.fixId);if(!g){g={id:f.fixId,title:f.fix,sev:0,items:[],hosts:new Set()};m.set(f.fixId,g)}g.items.push(f);g.hosts.add(f.hostKey);if(f.sev>g.sev)g.sev=f.sev}
+  return [...m.values()].sort((a,b)=>b.sev-a.sev||b.hosts.size-a.hosts.size||b.items.length-a.items.length);
+}
+function compare(){
+  const p=passFn(true,true);
+  const curHosts=new Set();for(const f of S.all.values())curHosts.add(f.hostKey);
+  const curFix=new Set();for(const f of S.all.values())curFix.add(f.fixId);
+  const fixed=[],notRe=[],newF=[],still=[];
+  for(const b of S.base.values()){if(!p(b)||S.all.has(b.key))continue;(curHosts.has(b.hostKey)?fixed:notRe).push(b)}
+  for(const f of S.all.values()){if(!p(f))continue;(S.base.has(f.key)?still:newF).push(f)}
+  const baseIn=[...S.base.values()].filter(p);
+  const sevB=[0,0,0,0,0],sevC=[0,0,0,0,0],sevF=[0,0,0,0,0],sevN=[0,0,0,0,0];
+  baseIn.forEach(f=>sevB[f.sev]++);still.forEach(f=>sevC[f.sev]++);newF.forEach(f=>{sevC[f.sev]++;sevN[f.sev]++});fixed.forEach(f=>sevF[f.sev]++);
+  const fixedG=groupList(fixed);
+  const verifiable=fixedG.filter(g=>!curFix.has(g.id));
+  const doneStill=groupList([...still,...newF].filter(f=>DONE.has(f.fixId)));
+  const notReHosts=new Set(notRe.map(f=>f.hostKey));
+  const baseHosts=new Set();for(const b of S.base.values())baseHosts.add(b.hostKey);
+  const newHosts=[...curHosts].filter(k=>!baseHosts.has(k));
+  return {fixed,notRe,newF,still,fixedG,newG:groupList(newF),stillG:groupList(still),verifiable,doneStill,notReHosts,newHosts,sevB,sevC,sevF,sevN};
+}
+const hostNames=g=>{const a=[...g.hosts].map(k=>hostShort(S.hostInfo.get(k)||{key:k})).sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}));return a.length>8?a.slice(0,8).join(', ')+` +${a.length-8} more`:a.join(', ')};
+function cmpTable(gs,empty){
+  if(!gs.length)return `<p class="mute">${empty}</p>`;
+  return `<div class="scroll"><table class="stack"><thead><tr><th>Severity</th><th>Fix action</th><th class="r">Hosts</th><th class="r">Findings</th><th>Host names</th></tr></thead><tbody>
+  ${gs.map(g=>`<tr><td>${sevPill(g.sev)}</td><td>${S.agg.groups.has(g.id)?`<a class="lk" data-goto-fix="${esc(g.id)}">${esc(g.title)}</a>`:esc(g.title)}</td><td class="r">${g.hosts.size}</td><td class="r">${g.items.length}</td><td class="mute">${esc(hostNames(g))}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function vCompare(){
+  if(!S.base.size)return `<h3>Compare against a previous scan</h3>
+  <p>Load last cycle's scan as the <b>baseline</b>. The scans you already loaded are treated as <b>current</b>. Each finding is then sorted into:</p>
+  <ul><li><b>Fixed (confirmed)</b>: in the baseline, gone from the current scan, and the host was rescanned.</li>
+  <li><b>New</b>: in the current scan but not the baseline.</li><li><b>Still open</b>: in both.</li>
+  <li><b>Not rescanned</b>: the host is in the baseline but missing from the current scan, so nothing can be confirmed.</li></ul>
+  <p class="mute">It also flags fixes you marked Done that still show up, and fixes the rescan confirms that you haven't marked yet.</p>
+  <div class="row"><button class="pri" data-act="loadBase">Load baseline (previous) scan</button></div>`;
+  const C=compare();
+  const card=(n,l)=>`<div class="card"><div class="n">${Number(n).toLocaleString()}</div><div class="l">${l}</div></div>`;
+  return `<div class="row"><span class="mute">Baseline: ${esc(S.baseFiles.join('; '))}<br>Current: ${esc(S.files.join('; '))}</span><span class="sp"></span>
+    <button data-act="loadBase">Add baseline file</button><button data-act="clearBase">Clear baseline</button></div>
+  <div class="cards">${card(C.fixed.length,'Findings fixed (confirmed)')}${card(C.fixedG.length,'Fix actions with fixes')}${card(C.newF.length,'New findings')}${card(C.still.length,'Still open')}${card(C.notReHosts.size,'Hosts not rescanned')}${card(C.newHosts.length,'New hosts')}</div>
+  <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Severity</th><th class="r">Baseline</th><th class="r">Current</th><th class="r">Fixed</th><th class="r">New</th><th class="r">Net change</th></tr></thead><tbody>
+  ${[4,3,2,1,0].filter(s=>C.sevB[s]||C.sevC[s]).map(s=>{const d=C.sevC[s]-C.sevB[s];return `<tr><td>${sevPill(s)}</td><td class="r">${C.sevB[s]}</td><td class="r">${C.sevC[s]}</td><td class="r">${C.sevF[s]}</td><td class="r">${C.sevN[s]}</td><td class="r"><b style="color:${d>0?'var(--accent)':d<0?'#1f9d55':'inherit'}">${d>0?'+':''}${d}</b></td></tr>`}).join('')}
+  </tbody></table></div>
+  ${C.doneStill.length?`<div class="warn"><b>${C.doneStill.length} fix action(s) marked Done are still detected in the current scan.</b> The fix may not have applied everywhere, or the scan ran before it went in: ${C.doneStill.map(g=>esc(g.title)+' ('+g.hosts.size+' host'+(g.hosts.size>1?'s':'')+')').join('; ')}</div>`:''}
+  ${C.verifiable.filter(g=>!DONE.has(g.id)).length?`<div class="ok"><b>${C.verifiable.filter(g=>!DONE.has(g.id)).length} fix action(s) are fully cleared by the rescan but not marked Done.</b> <button data-act="markVerified">Mark them Done</button></div>`:''}
+  <div class="row"><button class="pri" data-pdf="compare">Comparison report PDF</button><button data-dl="cmp">Download comparison CSV</button><button data-cp="cmp">Copy comparison CSV</button></div>
+  <details class="sec" open><summary>Fixed, confirmed by rescan (${C.fixedG.length} fix actions, ${C.fixed.length} findings)</summary>${cmpTable(C.fixedG,'Nothing from the baseline is gone yet.')}</details>
+  <details class="sec" open><summary>New since baseline (${C.newG.length} fix actions, ${C.newF.length} findings)</summary>${cmpTable(C.newG,'No new findings.')}</details>
+  <details class="sec"><summary>Still open (${C.stillG.length} fix actions, ${C.still.length} findings)</summary>${cmpTable(C.stillG,'Nothing carried over.')}</details>
+  ${C.notReHosts.size?`<details class="sec"><summary>Not rescanned (${C.notReHosts.size} hosts)</summary><p class="mute">These hosts are in the baseline but not in the current scan, so their findings can't be confirmed either way. If you loaded a CSV export filtered to findings only, hosts with no findings left also show up here.</p><p>${[...C.notReHosts].map(k=>esc(hostShort(S.hostInfo.get(k)||{key:k}))).join(', ')}</p></details>`:''}
+  <p class="mute">Findings are matched by host, plugin, port and protocol. Search and severity filters apply.</p>`;
+}
+function cmpCSV(){
+  const C=compare();
+  const tag=(t,l)=>l.map(f=>[t,...row(f)]);
+  return toCSV([['Change',...COLS],...tag('Fixed (confirmed)',C.fixed),...tag('New',C.newF),...tag('Still open',C.still),...tag('Not rescanned',C.notRe)]);
+}
+function rptCompare(){
+  const C=compare();
+  const t=(gs,e)=>gs.length?`<table><thead><tr><th>Severity</th><th>Fix action</th><th>Hosts</th><th>Findings</th><th>Host names</th></tr></thead><tbody>${gs.map(g=>`<tr><td>${sevCell(g.sev)}</td><td>${esc(g.title)}</td><td>${g.hosts.size}</td><td>${g.items.length}</td><td>${esc(hostNames(g))}</td></tr>`).join('')}</tbody></table>`:`<p>${e}</p>`;
+  return rptHead('Scan Comparison Report',`<tr><td>Baseline scans</td><td colspan="3">${esc(S.baseFiles.join('; '))}</td></tr>`)+`
+  <h2>Summary</h2><p><b>${C.fixed.length} finding(s) confirmed fixed</b> across ${C.fixedG.length} fix action(s). ${C.newF.length} new finding(s), ${C.still.length} still open. ${C.notReHosts.size} host(s) not rescanned, ${C.newHosts.length} new host(s).</p>
+  <table><thead><tr><th>Severity</th><th>Baseline</th><th>Current</th><th>Fixed</th><th>New</th><th>Net change</th></tr></thead><tbody>
+  ${[4,3,2,1,0].filter(s=>C.sevB[s]||C.sevC[s]).map(s=>{const d=C.sevC[s]-C.sevB[s];return `<tr><td>${sevCell(s)}</td><td>${C.sevB[s]}</td><td>${C.sevC[s]}</td><td>${C.sevF[s]}</td><td>${C.sevN[s]}</td><td>${d>0?'+':''}${d}</td></tr>`}).join('')}</tbody></table>
+  ${C.doneStill.length?`<h2>Marked done but still detected (${C.doneStill.length})</h2>${t(C.doneStill,'')}`:''}
+  <h2>Fixed, confirmed by rescan (${C.fixedG.length})</h2>${t(C.fixedG,'None.')}
+  <h2>New since baseline (${C.newG.length})</h2>${t(C.newG,'None.')}
+  <h2>Still open (${C.stillG.length})</h2>${t(C.stillG,'None.')}
+  ${C.notReHosts.size?`<h2>Not rescanned (${C.notReHosts.size})</h2><p>${[...C.notReHosts].map(k=>esc(hostShort(S.hostInfo.get(k)||{key:k}))).join(', ')}</p>`:''}
+  <p class="note">Findings are matched by host, plugin, port and protocol. A finding counts as fixed only if its host appears in the current scan.</p>`;
+}
+
+/* ---------- settings ---------- */
+const BASIS={patch:'Patch publication date',vuln:'Vulnerability publication date',first:'First discovered (Tenable.sc CSV)'};
+const slaDesc=()=>`Critical ${SLA.days[4]}d, High ${SLA.days[3]}d, Medium ${SLA.days[2]}d, Low ${SLA.days[1]}d from ${BASIS[SLA.basis].replace(/ \(.*\)/,'').toLowerCase()}`;
+function vSettings(){
+  return `<h3>Due dates</h3>
+  <p class="mute">Number of days allowed to fix a finding, by severity. Enter your program's deadlines. A finding is overdue when its start date plus these days has passed and its fix isn't marked Done.</p>
+  <div class="sla">
+   ${[[4,'Critical'],[3,'High'],[2,'Medium'],[1,'Low']].map(([s,l])=>`<label class="fld">${l} (days)<input type="number" min="0" id="sla${s}" value="${esc(SLA.days[s])}"></label>`).join('')}
+   <label class="fld" style="grid-column:1/-1;max-width:380px">Count days from<select id="slaBasis">${Object.entries(BASIS).map(([k,v])=>`<option value="${k}" ${SLA.basis===k?'selected':''}>${v}</option>`).join('')}</select></label>
+  </div>
+  <p class="mute">.nessus files have no first-discovered date, so those findings fall back to the patch publication date. A value of 0 means no due date for that severity.</p>
+  <h3 style="margin-top:22px">Session file</h3>
+  <p class="mute">Saves your Done marks with their dates, report details and due-date settings to a small .json file, so you can keep them, move them to another machine or hand them to a teammate. It holds no scan data. Opening a session merges its Done marks with the ones already in this browser.</p>
+  <div class="row"><button class="pri" data-act="saveSess">Save session file</button><button data-act="copySess">Copy session JSON</button><button data-act="openSess">Open session file</button></div>
+  <p class="mute">You can also drop a session .json onto the page with your scans. Done marks in this browser: ${DONE.size}.</p>`;
+}
+
 /* ---------- PDF (print) reports ---------- */
 function filterDesc(){
   const sev=[...document.querySelectorAll('[data-sev]')].filter(c=>c.checked).map(c=>SEVN[+c.dataset.sev]);
   const q=$('#q').value.trim();
   return sev.join(', ')+($('#fExp').checked?'; exploit available only':'')+(q?`; search "${q}"`:'');
 }
-function rptHead(title){
+function rptHead(title,extra){
   return `<h1>${esc(title)}</h1><table class="meta"><tr><td>System</td><td>${esc(META.sys||'Not specified')}</td><td>Prepared by</td><td>${esc(META.by||'Not specified')}</td></tr>
   <tr><td>Generated</td><td>${esc(new Date().toLocaleString())}</td><td>Included</td><td>${esc(filterDesc())}</td></tr>
-  <tr><td>Source scans</td><td colspan="3">${esc(S.files.join('; '))}</td></tr></table>`;
+  <tr><td>Source scans</td><td colspan="3">${esc(S.files.join('; '))}</td></tr>${extra||''}</table>`;
 }
 const sevCell=s=>`<span class="sev s${s}">${SEVN[s]}</span>`;
 function rptProgress(){
   const R=progress();const p=pct(R.fD,R.fT);
   return rptHead('Vulnerability Remediation Progress')+`
   <h2>Summary</h2>
-  <p><b>${p}% of findings remediated</b> (${R.fD.toLocaleString()} of ${R.fT.toLocaleString()}). ${R.dg.length} of ${R.A.G.length} fix actions complete. ${R.clean} of ${R.hosts.length} hosts fully remediated. CAT I: ${R.catD} of ${R.catT} remediated.</p>
+  <p><b>${p}% of findings remediated</b> (${R.fD.toLocaleString()} of ${R.fT.toLocaleString()}). ${R.dg.length} of ${R.A.G.length} fix actions complete. ${R.clean} of ${R.hosts.length} hosts fully remediated. CAT I: ${R.catD} of ${R.catT} remediated. <b>${R.overG} open fix action(s) overdue</b> (due-date rule: ${esc(slaDesc())}).</p>${S.base.size?(()=>{const c=compare();return `<p><b>Confirmed by rescan:</b> ${c.fixed.length} finding(s) fixed and ${c.newF.length} new since the baseline scan (${esc(S.baseFiles.join('; '))}).${c.doneStill.length?` ${c.doneStill.length} fix action(s) marked done are still detected.`:''}</p>`})():''}
   <table><thead><tr><th>Severity</th><th>Total</th><th>Remediated</th><th>Open</th><th>% Complete</th></tr></thead><tbody>
   ${[4,3,2,1,0].filter(s=>R.sevT[s]).map(s=>`<tr><td>${sevCell(s)}</td><td>${R.sevT[s]}</td><td>${R.sevD[s]}</td><td>${R.sevT[s]-R.sevD[s]}</td><td>${pct(R.sevD[s],R.sevT[s])}%</td></tr>`).join('')}
   <tr><td><b>Total</b></td><td><b>${R.fT}</b></td><td><b>${R.fD}</b></td><td><b>${R.fT-R.fD}</b></td><td><b>${p}%</b></td></tr></tbody></table>
@@ -580,12 +729,12 @@ function rptProgress(){
   ${R.dg.length?`<table><thead><tr><th>Marked done</th><th>Fix action</th><th>Severity</th><th>CAT</th><th>Hosts</th><th>Findings</th><th>IAVM</th></tr></thead><tbody>
   ${R.dg.map(g=>`<tr><td>${esc(fmtDT(DONE.get(g.id).at))}</td><td>${esc(g.title)}</td><td>${sevCell(g.sev)}</td><td>${g.rec.cat?'CAT '+g.rec.cat:''}</td><td>${g.hosts.size}</td><td>${g.items.length}</td><td>${esc([...g.iav].join(', '))}</td></tr>`).join('')}</tbody></table>`:'<p>None marked done yet.</p>'}
   <h2>Open fix actions (${R.og.length})</h2>
-  ${R.og.length?`<table><thead><tr><th>Severity</th><th>Fix action</th><th>CAT</th><th>Hosts</th><th>Findings</th><th>Oldest patch (days)</th><th>Exploit</th><th>IAVM</th></tr></thead><tbody>
-  ${R.og.map(g=>`<tr><td>${sevCell(g.sev)}</td><td>${esc(g.title)}</td><td>${g.rec.cat?'CAT '+g.rec.cat:''}</td><td>${g.hosts.size}</td><td>${g.items.length}</td><td>${g.maxAge??''}</td><td>${g.exploit?'Yes':''}</td><td>${esc([...g.iav].join(', '))}</td></tr>`).join('')}</tbody></table>`:'<p>No open fix actions.</p>'}
+  ${R.og.length?`<table><thead><tr><th>Severity</th><th>Fix action</th><th>CAT</th><th>Hosts</th><th>Findings</th><th>Due</th><th>Exploit</th><th>IAVM</th></tr></thead><tbody>
+  ${R.og.map(g=>`<tr><td>${sevCell(g.sev)}</td><td>${esc(g.title)}</td><td>${g.rec.cat?'CAT '+g.rec.cat:''}</td><td>${g.hosts.size}</td><td>${g.items.length}</td><td>${g.due?fmtD(g.due)+' '+dueBadge(g.dueIn,false):''}</td><td>${g.exploit?'Yes':''}</td><td>${esc([...g.iav].join(', '))}</td></tr>`).join('')}</tbody></table>`:'<p>No open fix actions.</p>'}
   <h2>Status by host</h2>
   <table><thead><tr><th>Host</th><th>IP</th><th>OS</th><th>Total</th><th>Remediated</th><th>Open</th><th>% Complete</th></tr></thead><tbody>
   ${R.hosts.map(x=>`<tr><td>${esc(hostShort(x.h))}</td><td>${esc(x.h.ip)}</td><td>${esc(x.h.os)}</td><td>${x.t}</td><td>${x.d}</td><td>${x.o}</td><td>${pct(x.d,x.t)}%</td></tr>`).join('')}</tbody></table>
-  <p class="note">Remediated status shows fixes the engineer marked done in ACAS Report Reader. Confirm closure with the next ACAS scan.</p>`;
+  <p class="note">Remediated status shows fixes the engineer marked done in ACAS Report Reader${S.base.size?'. Rescan-confirmed counts come from comparing against the baseline scan':'. Confirm closure with the next ACAS scan'}.</p>`;
 }
 function rptPlan(){
   const R=progress();
@@ -662,8 +811,10 @@ function sample(){
 const pick=()=>$('#fileIn').click();
 $('#btnLoad').onclick=pick;$('#btnLoad2').onclick=pick;
 $('#fileIn').onchange=e=>{loadFiles([...e.target.files]);e.target.value=''};
+$('#baseIn').onchange=e=>{loadFiles([...e.target.files],'base');e.target.value=''};
+$('#sessIn').onchange=async e=>{const f=e.target.files[0];if(f)loadSession(await f.text(),f.name);e.target.value=''};
 $('#btnSample').onclick=sample;
-$('#btnClear').onclick=()=>{S.all.clear();S.files=[];S.open.clear();S.openHost=S.openPlugin=null;refresh()};
+$('#btnClear').onclick=()=>{S.all.clear();S.files=[];S.base.clear();S.baseFiles=[];S.open.clear();S.openHost=S.openPlugin=null;refresh()};
 const dz=document.body;
 dz.addEventListener('dragover',e=>{e.preventDefault();$('#empty').classList.add('over')});
 dz.addEventListener('dragleave',e=>{if(e.target===dz||e.target.id==='empty')$('#empty').classList.remove('over')});
@@ -671,7 +822,11 @@ dz.addEventListener('drop',e=>{e.preventDefault();$('#empty').classList.remove('
 let qt;$('#q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(render,200)});
 document.querySelectorAll('.bar input[type=checkbox]').forEach(c=>c.addEventListener('change',render));
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){S.tab=b.dataset.tab;render()}});
-$('#view').addEventListener('change',e=>{const d=e.target.dataset.done;if(d!=null){const g=S.agg.groups.get(d);e.target.checked?DONE.set(d,{id:d,title:g?g.title:d,at:new Date().toISOString()}):DONE.delete(d);saveDone();render()}});
+$('#view').addEventListener('change',e=>{
+  const id=e.target.id;
+  if(/^sla[1-4]$/.test(id)){SLA.days[id.slice(3)]=Math.max(0,parseInt(e.target.value,10)||0);saveSLA();applySLA();render();toast('Due dates updated');return}
+  if(id==='slaBasis'){SLA.basis=e.target.value;saveSLA();applySLA();render();toast('Due dates updated');return}
+  const d=e.target.dataset.done;if(d!=null){const g=S.agg.groups.get(d);e.target.checked?DONE.set(d,{id:d,title:g?g.title:d,at:new Date().toISOString()}):DONE.delete(d);saveDone();render()}});
 $('#view').addEventListener('input',e=>{const k={mSys:'sys',mBy:'by',mMark:'mark'}[e.target.id];if(k){META[k]=e.target.value;saveMeta()}});
 $('#view').addEventListener('click',e=>{
   const t=e.target;
@@ -688,10 +843,11 @@ $('#view').addEventListener('click',e=>{
     copy([...g.hosts].map(k=>{const h=S.hostInfo.get(k)||{};return ip?(h.ip||k):(h.netbios||h.fqdn||h.ip||k)}).join('\n'),g.hosts.size+' hosts');return}
   if(x=el('data-export-group')){const g=S.agg.groups.get(x.getAttribute('data-export-group'));download(`fix_${g.title.replace(/[^\w.-]+/g,'_').slice(0,50)}_${stamp()}.csv`,findingsCSV(g.items));return}
   if(x=el('data-export-host')){const h=S.agg.hosts.get(x.getAttribute('data-export-host'));download(`host_${hostShort(h).replace(/[^\w.-]+/g,'_')}_${stamp()}.csv`,findingsCSV(h.items));return}
-  if(x=el('data-dl')){const k=x.dataset.dl;k==='plan'?download(`acas_fix_plan_${stamp()}.csv`,planCSV()):k==='rem'?download(`acas_remediated_${stamp()}.csv`,remCSV()):download(`acas_findings_${stamp()}.csv`,findingsCSV(S.agg.list));return}
-  if(x=el('data-cp')){const k=x.dataset.cp;k==='plan'?copy(planCSV(),'fix plan CSV'):k==='rem'?copy(remCSV(),'remediated CSV'):copy(findingsCSV(S.agg.list),'findings CSV');return}
+  if(x=el('data-dl')){const k=x.dataset.dl;k==='plan'?download(`acas_fix_plan_${stamp()}.csv`,planCSV()):k==='rem'?download(`acas_remediated_${stamp()}.csv`,remCSV()):k==='cmp'?download(`acas_scan_comparison_${stamp()}.csv`,cmpCSV()):download(`acas_findings_${stamp()}.csv`,findingsCSV(S.agg.list));return}
+  if(x=el('data-cp')){const k=x.dataset.cp;k==='plan'?copy(planCSV(),'fix plan CSV'):k==='rem'?copy(remCSV(),'remediated CSV'):k==='cmp'?copy(cmpCSV(),'comparison CSV'):copy(findingsCSV(S.agg.list),'findings CSV');return}
   if(x=el('data-pdf')){const k=x.dataset.pdf;
-    if(k==='progress')printReport(rptProgress(),`ACAS_Remediation_Progress_${stamp()}`);
+    if(k==='compare')printReport(rptCompare(),`ACAS_Scan_Comparison_${stamp()}`);
+    else if(k==='progress')printReport(rptProgress(),`ACAS_Remediation_Progress_${stamp()}`);
     else if(k==='plan')printReport(rptPlan(),`ACAS_Fix_Plan_${stamp()}`);
     else if(k==='host'){const h=S.agg.hosts.get(x.dataset.host);printReport(rptHost(h),`ACAS_Host_${hostShort(h).replace(/[^\w.-]+/g,'_')}_${stamp()}`)}
     return}
@@ -700,6 +856,12 @@ $('#view').addEventListener('click',e=>{
     if(a==='expandAll')S.agg.G.slice(0,200).forEach(g=>S.open.add(g.id));
     if(a==='collapseAll')S.open.clear();
     if(a==='clearDone'){DONE.clear();saveDone();toast('Done marks cleared')}
+    if(a==='loadBase'){$('#baseIn').click();return}
+    if(a==='clearBase'){S.base.clear();S.baseFiles=[];refresh();return}
+    if(a==='markVerified'){const now=new Date().toISOString();let n=0;for(const g of compare().verifiable)if(!DONE.has(g.id)){DONE.set(g.id,{id:g.id,title:g.title,at:now,verified:true});n++}saveDone();toast(n+' fix action(s) marked Done (confirmed by rescan)')}
+    if(a==='saveSess'){download(`acas_session_${stamp()}.json`,sessionJSON());return}
+    if(a==='copySess'){copy(sessionJSON(),'session JSON');return}
+    if(a==='openSess'){$('#sessIn').click();return}
     render();}
 });
 refresh();

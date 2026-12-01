@@ -1,4 +1,4 @@
 *.nessus
 *.csv
 *.pdf
-!docs/*.pdf
+*.json
