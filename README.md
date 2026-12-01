@@ -1,0 +1,53 @@
+# ACAS Report Reader
+
+A single-file, offline HTML app that turns ACAS (Nessus / Tenable.sc) scan results into a work plan that system engineers can act on, and tracks remediation progress for reporting.
+
+Built for closed (air-gapped) environments. It needs no network, server, install or outside libraries. Open the HTML file in Edge or Chrome. Scan data stays in the browser and is never uploaded.
+
+## Usage
+
+1. Copy `acas-report-reader-vX.Y.Z.html` to the workstation.
+2. Open it in Edge or Chrome.
+3. Drag in one or more scan files, or click **Load scan files**.
+
+### Supported inputs
+
+- `.nessus` (Nessus v2 XML) scan results
+- Tenable.sc CSV exports (Vulnerability Detail List gives the most detail)
+- Nessus CSV exports
+
+If you load several files, they are merged and duplicate host, plugin and port entries are dropped.
+
+## Features
+
+- **Fix Plan.** Groups findings by the actual work. For example, every "Google Chrome < x.y" plugin becomes one *Google Chrome* fix, and monthly Windows KBs become one cumulative-update fix. Each fix shows:
+  - the solution from the newest plugin in the group
+  - IAVA/IAVB references
+  - affected hosts with path, installed version and fixed version, taken from the plugin output
+  - copy buttons for host names and IPs
+- **Remediated.** Mark fixes **Done** to track progress. The tab shows:
+  - percent complete, by severity and for CAT I
+  - hosts that are fully remediated
+  - progress for each host
+  - an undo button for each fix
+- **Overview.** Severity counts, exploitable findings, the fixes that clear the most findings, the most exposed hosts, and patch age buckets. It warns about hosts that were scanned without credentials.
+- **Hosts.** A worksheet for each host, listing its fix actions by severity.
+- **Vulnerabilities.** A view for each plugin with the synopsis, solution, CVEs and the plugin output for each host.
+- **Exports.**
+  - CSV: fix plan, findings worksheet with Status and Comments columns, remediated list, and a CSV for each host or fix
+  - PDF: remediation progress report, open fix plan, and host worksheet. Each report has a header on every page and an optional marking (for example, CUI) at the top and bottom.
+
+### PDF export
+
+The PDF buttons open the browser's print dialog. Choose **Save as PDF** or **Microsoft Print to PDF** as the printer. Set the system name, preparer and marking on the Remediated tab.
+
+## Notes
+
+- **CAT levels.** CAT comes from the plugin's STIG severity. If a plugin has none, it is worked out from Nessus severity (Critical/High = CAT I, Medium = CAT II, Low = CAT III) and shown with a dashed outline.
+- **Done marks.** These are saved in that browser's local storage only. They are lost if browser data is cleared, or if you use another machine. Export the remediated CSV to keep a record.
+- **Remediated status.** This is attested by the engineer who marks it. Confirm closure with the next ACAS scan.
+- **Scan data.** Never commit scan files to this repo. `.gitignore` excludes `.nessus`, `.csv` and `.pdf`.
+
+## Versioning
+
+The version is in the file name and in the app header. See [CHANGELOG.md](CHANGELOG.md).
