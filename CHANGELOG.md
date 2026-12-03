@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 - 2026-12-03
+
+- **Scan checkboxes.** A Scans bar at the top lists every loaded scan with a checkbox, plus All and None buttons, so you can view any combination of scans. Every tab, export and PDF uses only the checked scans. Newly loaded scans start checked.
+- **Zip files.** Load one or many .zip files at once. Every .nessus and .csv inside is loaded as its own scan, including zips inside zips. Folders, non-scan files and Mac `__MACOSX` entries are skipped. Password-protected zips and zips over 4 GB give a clear message. Unzipping runs offline with the browser's built-in decompression, and falls back to a built-in decompressor on older browsers. Baseline scans can be zips too.
+- **Zip-first start screen.** The start screen's main button, **Choose .zip files**, opens a picker that shows only .zip files. Loose .nessus or .csv files have their own button. The header button is now **Load scans** and takes any of them.
+- **Scan file details.** For each loaded file it shows a View checkbox, role (current or baseline), scan name, policy, scan dates, hosts, rows, file size and load time. There's a Remove button to unload one file without clearing everything.
+- PDF headers list the scans included, with host counts and scan dates.
+- The "scanned without credentials" warning only lists hosts in the checked scans.
+
 ## 1.1.0 - 2026-12-01
 
 - **Compare scans.** Load last cycle's scan as a baseline. Findings are sorted into fixed (confirmed by rescan), new, still open and not rescanned, with a net change table by severity.

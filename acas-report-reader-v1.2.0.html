@@ -100,6 +100,16 @@ a.lk{color:var(--link);cursor:pointer}
 details.sec{border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:0 12px}
 details.sec>summary{cursor:pointer;padding:10px 0;font-weight:600;font-size:16px}
 .rp .od,.rp .ds{font-size:8pt}
+#files{margin:0 0 4px}
+.sbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#0e1114;color:#fff;border-radius:8px;padding:8px 12px}
+.sbar .lbl{font-size:12px;color:#9aa5b1;font-weight:600}
+.sbar select{font:inherit;font-size:15px;padding:6px 10px;border-radius:6px;border:1px solid #3a434c;background:#252b31;color:#fff;max-width:100%;min-height:38px}
+.sbar .vinfo{font-size:13px;color:#cfd6dd}
+.schip{display:inline-flex;align-items:center;gap:7px;border:1px solid #3a434c;background:#252b31;color:#cfd6dd;border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer;min-height:34px;max-width:100%}
+.schip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.schip.on{border-color:#fff;color:#fff;background:#323a42}
+.schip input,#scanDet input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--accent)}
+.sbar .sb{background:transparent;border-color:#3a434c;color:#fff;min-height:34px;padding:4px 12px}
 #printArea{display:none}
 @media print{
  body>*:not(#printArea){display:none!important}
@@ -134,21 +144,23 @@ details.sec>summary{cursor:pointer;padding:10px 0;font-weight:600;font-size:16px
 </head>
 <body>
 <header>
-  <div><h1><b>ACAS</b> Report Reader</h1><div class="sub">v1.1.0 · Runs entirely in this browser. No network, nothing is uploaded.</div></div>
+  <div><h1><b>ACAS</b> Report Reader</h1><div class="sub">v1.2.0 · Runs entirely in this browser. No network, nothing is uploaded.</div></div>
   <div class="sp"></div>
-  <button class="pri" id="btnLoad">Load scan files</button>
+  <button class="pri" id="btnLoad" title=".zip, .nessus or .csv">Load scans</button>
   <button id="btnSample">Load sample data</button>
   <button id="btnClear">Clear</button>
-  <input type="file" id="fileIn" multiple accept=".nessus,.xml,.csv,.json" hidden>
-  <input type="file" id="baseIn" multiple accept=".nessus,.xml,.csv" hidden>
+  <input type="file" id="fileIn" multiple accept=".nessus,.xml,.csv,.json,.zip" hidden>
+  <input type="file" id="zipIn" multiple accept=".zip,application/zip,application/x-zip-compressed" hidden>
+  <input type="file" id="baseIn" multiple accept=".nessus,.xml,.csv,.zip" hidden>
   <input type="file" id="sessIn" accept=".json" hidden>
 </header>
 <main>
   <div id="empty" class="drop">
-    <h2>Drop .nessus or Tenable.sc CSV files here</h2>
-    <p>Accepts Nessus scan results (<b>.nessus</b> XML) and Tenable.sc / Nessus <b>CSV</b> exports (Vulnerability Detail List works best). Load several files at once and they are merged, with duplicates removed.</p>
+    <h2>Load your ACAS scan .zip files</h2>
+    <p>Pick one or more <b>.zip</b> files, or drop them here. Every .nessus and Tenable.sc / Nessus .csv inside is loaded, even from zips inside zips, and you can check which scans to view.</p>
+    <div class="row" style="justify-content:center;margin:16px 0"><button class="pri" id="btnZip" style="font-size:16px;padding:10px 22px">Choose .zip files</button></div>
     <p>You get a <b>Fix Plan</b> that groups findings by the actual work, such as "update Chrome" or "install the Windows cumulative update", with the hosts, paths and installed and fixed versions for each one.</p>
-    <div class="row" style="justify-content:center"><button class="pri" id="btnLoad2">Choose files</button></div>
+    <div class="row" style="justify-content:center"><button id="btnLoad2">Load unzipped .nessus or .csv files instead</button></div>
   </div>
   <div id="app" hidden>
     <div class="files" id="files"></div>
@@ -193,15 +205,15 @@ const saveDone=()=>{try{localStorage.setItem('acasrr.done',JSON.stringify([...DO
 let META={sys:'',by:'',mark:''};
 try{Object.assign(META,JSON.parse(localStorage.getItem('acasrr.meta')||'{}'))}catch(e){}
 const saveMeta=()=>{try{localStorage.setItem('acasrr.meta',JSON.stringify(META))}catch(e){}};
-const APPV='1.1.0';
+const APPV='1.2.0';
 let SLA={days:{4:21,3:30,2:90,1:180},basis:'patch'};
 try{const s=JSON.parse(localStorage.getItem('acasrr.sla')||'null');if(s&&s.days)SLA={days:{...SLA.days,...s.days},basis:s.basis||'patch'}}catch(e){}
 const saveSLA=()=>{try{localStorage.setItem('acasrr.sla',JSON.stringify(SLA))}catch(e){}};
 const fmtDT=s=>{if(!s)return 'Unknown';const d=new Date(s);return isNaN(d)?'Unknown':d.toLocaleDateString()+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})};
 const pct=(a,b)=>b?Math.round(a/b*1000)/10:0;
-const S={all:new Map(),base:new Map(),baseFiles:[],hostInfo:new Map(),files:[],tab:'fix',open:new Set(),openHost:null,openPlugin:null,agg:null};
+const S={all:new Map(),base:new Map(),baseFiles:[],hostInfo:new Map(),files:[],fileList:[],sel:new Set(),vm:null,scanOpen:false,tab:'fix',open:new Set(),openHost:null,openPlugin:null,agg:null};
 
-function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',2600)}
+function toast(m,ms){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',ms||2600)}
 
 /* ---------- normalisation ---------- */
 function pDate(s){if(!s)return null;s=String(s).trim();const m=s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);if(m)return new Date(+m[1],m[2]-1,+m[3]);const t=Date.parse(s.replace(/\s+[A-Z]{2,4}$/,''));return isNaN(t)?null:new Date(t)}
@@ -256,10 +268,15 @@ function parseNessus(text,src){
   const rhs=doc.getElementsByTagName('ReportHost');
   if(!rhs.length)throw new Error('no ReportHost entries');
   const out=[];
+  const rep=doc.getElementsByTagName('Report')[0],pol=doc.getElementsByTagName('policyName')[0];
+  const meta={report:rep?rep.getAttribute('name')||'':'',policy:pol?pol.textContent.trim():'',start:null,end:null};
+  const tdate=(ts,txt)=>{if(ts&&/^\d+$/.test(ts.trim()))return new Date(+ts.trim()*1000);const d=txt?Date.parse(txt):NaN;return isNaN(d)?null:new Date(d)};
   for(const rh of rhs){
     const p={};const hp=rh.getElementsByTagName('HostProperties')[0];
     if(hp)for(const t of hp.getElementsByTagName('tag'))p[t.getAttribute('name')]=t.textContent;
     const name=rh.getAttribute('name')||'';
+    const hs=tdate(p['HOST_START_TIMESTAMP'],p['HOST_START']),he=tdate(p['HOST_END_TIMESTAMP'],p['HOST_END']);
+    if(hs&&(!meta.start||hs<meta.start))meta.start=hs;if(he&&(!meta.end||he>meta.end))meta.end=he;
     const cs=p['Credentialed_Scan'];
     const host={ip:p['host-ip']||name,fqdn:p['host-fqdn']||p['hostname']||'',netbios:p['netbios-name']||'',os:(p['operating-system']||'').split('\n')[0],cred:cs==='true'?'yes':cs==='false'?'no':''};
     for(const ri of rh.getElementsByTagName('ReportItem')){
@@ -273,6 +290,7 @@ function parseNessus(text,src){
         patchDate:g('patch_publication_date'),vulnDate:g('vuln_publication_date'),src}));
     }
   }
+  out.meta=meta;
   return out;
 }
 function parseCSV(text){
@@ -317,14 +335,38 @@ function fromCSV(text,src){
 }
 
 /* ---------- loading ---------- */
-function ingest(list,src,label){
-  let n=0;for(const f of list){if(!S.all.has(f.key))n++;S.all.set(f.key,f)}
-  S.files.push(`${label||src} (${list.length.toLocaleString()} rows, ${n.toLocaleString()} new)`);
+let FID=0;
+function scanRange(fl){const a=fl.start&&fl.start.toLocaleDateString(),b=fl.end&&fl.end.toLocaleDateString();return a&&b&&a!==b?`${a} to ${b}`:(a||b||'')}
+const fmtSize=b=>b<1048576?Math.max(1,Math.round(b/1024))+' KB':(b/1048576).toFixed(1)+' MB';
+const fileLabel=fl=>`${fl.name} (${fl.hosts} host${fl.hosts===1?'':'s'}, ${fl.rows.toLocaleString()} row${fl.rows===1?'':'s'}${fl.start||fl.end?', scanned '+scanRange(fl):''})`;
+function addFile(list,name,kind){
+  const m=list.meta||{};
+  S.fileList.push({id:'f'+(++FID),name,kind,report:m.report||'',policy:m.policy||'',start:m.start||null,end:m.end||null,
+    hosts:new Set(list.map(f=>f.hostKey)).size,rows:list.length,size:m.size||0,loaded:new Date(),items:list});
+  if(kind==='cur')S.sel.add('f'+FID);
+  rebuild();
 }
-function ingestBase(list,label){
-  for(const f of list)S.base.set(f.key,f);
-  S.baseFiles.push(`${label} (${list.length.toLocaleString()} rows)`);
+function rebuild(){
+  S.all=new Map();S.base=new Map();S.files=[];S.baseFiles=[];
+  for(const fl of S.fileList){
+    const t=fl.kind==='base'?S.base:S.all;
+    for(const f of fl.items)t.set(f.key,f);
+    (fl.kind==='base'?S.baseFiles:S.files).push(fileLabel(fl));
+  }
+  const ids=new Set(S.fileList.map(f=>f.id));for(const id of [...S.sel])if(!ids.has(id))S.sel.delete(id);
+  S.vm=null;
 }
+const curFiles=()=>S.fileList.filter(f=>f.kind==='cur');
+const selFiles=()=>curFiles().filter(f=>S.sel.has(f.id));
+const allSel=()=>curFiles().every(f=>S.sel.has(f.id));
+function viewItems(){
+  if(allSel())return S.all.values();
+  if(!S.vm){S.vm=new Map();for(const fl of selFiles())for(const x of fl.items)S.vm.set(x.key,x)}
+  return S.vm.values();
+}
+const viewDesc=()=>selFiles().map(fileLabel).join('; ')||'No scans selected';
+function ingest(list,name){addFile(list,name,'cur')}
+function ingestBase(list,name){addFile(list,name,'base')}
 function applySLA(){
   const now=new Date();now.setHours(0,0,0,0);
   const set=f=>{
@@ -354,16 +396,135 @@ function buildHostInfo(){
   }
 }
 async function loadFiles(files,target){
+  const errs=[];let zipN=0;
+  if(files.some(f=>/\.zip$/i.test(f.name)))toast('Unzipping…');
   for(const file of files){
     try{
-      const text=await file.text();
-      if(/\.json$/i.test(file.name)||/^\s*\{/.test(text)){loadSession(text,file.name);continue}
-      const isCsv=/\.csv$/i.test(file.name)||!/^\s*</.test(text);
-      const list=isCsv?fromCSV(text,file.name):parseNessus(text,file.name);
-      target==='base'?ingestBase(list,file.name):ingest(list,file.name);
-    }catch(e){toast(`${file.name}: ${e.message}`);if(target!=='base')S.files.push(`${file.name}: could not read (${e.message})`)}
+      if(/\.zip$/i.test(file.name)){
+        zipN++;
+        const ents=await unzip(await file.arrayBuffer());
+        if(!ents.length){errs.push(`${file.name}: no .nessus or .csv files inside`);continue}
+        for(const en of ents){
+          try{processText(new TextDecoder().decode(en.bytes),`${file.name} › ${en.path}`,en.bytes.length,target)}
+          catch(e){errs.push(`${en.path}: ${e.message}`)}
+        }
+        continue;
+      }
+      processText(await file.text(),file.name,file.size,target);
+    }catch(e){errs.push(`${file.name}: ${e.message}`)}
   }
   refresh();
+  if(errs.length)toast('Could not read: '+errs.join(' · '),8000);
+  else if(zipN)toast(`Loaded ${S.fileList.length} scan file(s)`);
+}
+function processText(text,name,size,target){
+  if(/\.json$/i.test(name)||/^\s*\{/.test(text)){loadSession(text,name);return}
+  const isCsv=/\.csv$/i.test(name)||!/^\s*</.test(text);
+  const list=isCsv?fromCSV(text,name):parseNessus(text,name);
+  list.meta=Object.assign(list.meta||{},{size});
+  target==='base'?ingestBase(list,name):ingest(list,name);
+}
+
+/* ---------- zip reader (offline, no libraries) ---------- */
+async function unzip(buf,depth=0){
+  const u=new Uint8Array(buf),dv=new DataView(buf);
+  let e=-1;
+  for(let i=u.length-22;i>=Math.max(0,u.length-65557);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+  if(e<0)throw new Error('not a valid zip file');
+  const n=dv.getUint16(e+10,true),cd=dv.getUint32(e+16,true);
+  if(n===0xFFFF||cd===0xFFFFFFFF)throw new Error('zip is over 4 GB (ZIP64), extract it first');
+  const out=[];let p=cd;
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(p,true)!==0x02014b50)throw new Error('zip directory is damaged');
+    const flags=dv.getUint16(p+8,true),method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true);
+    const nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lho=dv.getUint32(p+42,true);
+    const path=new TextDecoder().decode(u.subarray(p+46,p+46+nl));
+    p+=46+nl+xl+cl;
+    if(path.endsWith('/')||/(^|\/)__MACOSX\//.test(path)||/(^|\/)\._/.test(path))continue;
+    if(!/\.(nessus|xml|csv|json|zip)$/i.test(path))continue;
+    if(flags&1)throw new Error(`${path} is password-protected`);
+    const st=lho+30+dv.getUint16(lho+26,true)+dv.getUint16(lho+28,true);
+    const data=u.subarray(st,st+csize);
+    let raw;
+    if(method===0)raw=data;else if(method===8)raw=await inflate(data);else throw new Error(`${path} uses unsupported compression (method ${method})`);
+    if(/\.zip$/i.test(path)){
+      if(depth>=3)continue;
+      for(const x of await unzip(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength),depth+1))out.push({path:path+' › '+x.path,bytes:x.bytes});
+      continue;
+    }
+    out.push({path,bytes:raw});
+  }
+  return out;
+}
+async function inflate(data){
+  if(typeof DecompressionStream==='function'&&!window.__forceJSInflate){
+    try{const rs=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(rs).arrayBuffer())}catch(e){}
+  }
+  return inflateRaw(data);
+}
+function inflateRaw(src){
+  let pos=0,bb=0,bc=0,op=0,out=new Uint8Array(Math.max(65536,src.length*6));
+  const grow=n=>{if(op+n>out.length){let m=out.length*2;while(m<op+n)m*=2;const t=new Uint8Array(m);t.set(out.subarray(0,op));out=t}};
+  const bit=()=>{if(!bc){if(pos>=src.length)throw new Error('zip data is truncated');bb=src[pos++];bc=8}const b=bb&1;bb>>>=1;bc--;return b};
+  const bits=n=>{let v=0;for(let i=0;i<n;i++)v|=bit()<<i;return v};
+  const tree=(L,off,num)=>{const c=new Uint16Array(16),sy=new Uint16Array(num),o=new Uint16Array(16);for(let i=0;i<num;i++)c[L[off+i]]++;c[0]=0;for(let i=0,s=0;i<16;i++){o[i]=s;s+=c[i]}for(let i=0;i<num;i++)if(L[off+i])sy[o[L[off+i]]++]=i;return {c,sy}};
+  const dec=t=>{let sum=0,cur=0,len=0;do{cur=2*cur+bit();len++;sum+=t.c[len];cur-=t.c[len]}while(cur>=0);return t.sy[sum+cur]};
+  const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],DE=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  const fl=new Uint8Array(288);fl.fill(8,0,144);fl.fill(9,144,256);fl.fill(7,256,280);fl.fill(8,280,288);
+  const FLT=tree(fl,0,288),FDT=tree(new Uint8Array(30).fill(5),0,30);
+  const ORD=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+  let fin;
+  do{
+    fin=bit();const type=bits(2);
+    if(type===0){
+      bc=0;const len=src[pos]|(src[pos+1]<<8);pos+=4;
+      if(pos+len>src.length)throw new Error('zip data is truncated');
+      grow(len);out.set(src.subarray(pos,pos+len),op);op+=len;pos+=len;
+    }else if(type===1||type===2){
+      let lt=FLT,dt=FDT;
+      if(type===2){
+        const hl=bits(5)+257,hd=bits(5)+1,hc=bits(4)+4;
+        const cl=new Uint8Array(19);for(let i=0;i<hc;i++)cl[ORD[i]]=bits(3);
+        const ct=tree(cl,0,19),L=new Uint8Array(hl+hd);
+        for(let i=0;i<hl+hd;){
+          const sym=dec(ct);
+          if(sym<16)L[i++]=sym;
+          else if(sym===16){const pv=L[i-1],rp=3+bits(2);for(let k=0;k<rp;k++)L[i++]=pv}
+          else if(sym===17){i+=3+bits(3)}
+          else{i+=11+bits(7)}
+        }
+        lt=tree(L,0,hl);dt=tree(L,hl,hd);
+      }
+      for(;;){
+        const sym=dec(lt);
+        if(sym<256){grow(1);out[op++]=sym}
+        else if(sym===256)break;
+        else{
+          const li=sym-257,len=LB[li]+bits(LE[li]),di=dec(dt),dist=DB[di]+bits(DE[di]);
+          if(dist>op)throw new Error('zip data is damaged');
+          grow(len);for(let k=0;k<len;k++,op++)out[op]=out[op-dist];
+        }
+      }
+    }else throw new Error('zip data is damaged');
+  }while(!fin);
+  return out.subarray(0,op);
+}
+
+/* ---------- scan file panel ---------- */
+function scanBar(){
+  if(!S.fileList.length)return '';
+  const cur=curFiles(),base=S.fileList.filter(f=>f.kind==='base'),sel=selFiles();
+  const hosts=new Set();for(const x of viewItems())hosts.add(x.hostKey);
+  const cb=f=>`<input type="checkbox" data-sel="${f.id}"${S.sel.has(f.id)?' checked':''} aria-label="View ${esc(f.name)}">`;
+  return `<div class="sbar"><span class="lbl">Scans</span>
+   ${cur.map(f=>`<label class="schip${S.sel.has(f.id)?' on':''}" title="${esc(fileLabel(f))}">${cb(f)}<span>${esc(f.name)}</span></label>`).join('')}
+   ${cur.length>1?'<button class="sb" data-selall>All</button><button class="sb" data-selnone>None</button>':''}
+   <span class="vinfo">${sel.length?`Viewing ${sel.length} of ${cur.length} scan${cur.length===1?'':'s'} · ${hosts.size} host${hosts.size===1?'':'s'}`:'<b style="color:#ff8a80">No scans selected. Check one to view it.</b>'}${base.length?` · baseline: ${esc(base.map(b=>b.name).join(', '))}`:''}</span></div>
+  <details class="sec" id="scanDet"${S.scanOpen?' open':''}><summary>Scan file details (${S.fileList.length})</summary>
+   <div class="scroll"><table class="stack"><thead><tr><th>View</th><th>File</th><th>Role</th><th>Scan name</th><th>Policy</th><th>Scan dates</th><th class="r">Hosts</th><th class="r">Rows</th><th class="r">Size</th><th>Loaded</th><th></th></tr></thead><tbody>
+   ${S.fileList.map(f=>`<tr${S.sel.has(f.id)?' style="font-weight:600"':''}><td>${f.kind==='cur'?cb(f):'<span class="mute">n/a</span>'}</td><td>${esc(f.name)}</td><td>${f.kind==='base'?'Baseline':'Current'}</td><td>${esc(f.report)}</td><td>${esc(f.policy)}</td><td>${esc(scanRange(f))}</td><td class="r">${f.hosts}</td><td class="r">${f.rows.toLocaleString()}</td><td class="r">${f.size?fmtSize(f.size):''}</td><td>${esc(f.loaded.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))}</td><td><button data-rmfile="${f.id}" title="Unload this file">Remove</button></td></tr>`).join('')}
+   </tbody></table></div><p class="mute">Check the scans you want to see. Every tab, export and PDF uses only the checked scans. Compare scans always uses every current scan. Removing a file only unloads it here. Your Done marks stay.</p></details>`;
 }
 
 /* ---------- session file ---------- */
@@ -391,7 +552,7 @@ function passFn(ignoreHide,ignoreOver){
 }
 function filtered(ignoreHide,ignoreOver){
   const p=passFn(ignoreHide,ignoreOver);const out=[];
-  for(const f of S.all.values())if(p(f))out.push(f);
+  for(const f of viewItems())if(p(f))out.push(f);
   return out;
 }
 function aggregate(list){
@@ -427,7 +588,7 @@ function refresh(){
   buildHostInfo();applySLA();
   const has=S.all.size>0;
   $('#empty').hidden=has;$('#app').hidden=!has;
-  $('#files').textContent=(S.files.length?'Current: '+S.files.join('  ·  '):'')+(S.baseFiles.length?'   |   Baseline: '+S.baseFiles.join('  ·  '):'');
+  $('#files').innerHTML=scanBar();
   if(has)render();
 }
 function render(){
@@ -438,7 +599,7 @@ function render(){
 function sevStrip(c){const t=c.reduce((a,b)=>a+b,0)||1;return [4,3,2,1,0].filter(s=>c[s]).map(s=>`<div class="s${s}" style="width:${c[s]/t*100}%" title="${SEVN[s]}: ${c[s]}"></div>`).join('')}
 
 function vOverview(){
-  const A=S.agg;const hi=[...S.hostInfo.values()];
+  const A=S.agg;const vh=new Set([...viewItems()].map(f=>f.hostKey));const hi=[...S.hostInfo.values()].filter(h=>vh.has(h.key));
   const nonCred=hi.filter(h=>h.cred==='no');
   const exp=A.list.filter(f=>f.exploit).length;
   const catI=A.list.filter(f=>f.cat==='I').length;
@@ -714,7 +875,7 @@ function filterDesc(){
 function rptHead(title,extra){
   return `<h1>${esc(title)}</h1><table class="meta"><tr><td>System</td><td>${esc(META.sys||'Not specified')}</td><td>Prepared by</td><td>${esc(META.by||'Not specified')}</td></tr>
   <tr><td>Generated</td><td>${esc(new Date().toLocaleString())}</td><td>Included</td><td>${esc(filterDesc())}</td></tr>
-  <tr><td>Source scans</td><td colspan="3">${esc(S.files.join('; '))}</td></tr>${extra||''}</table>`;
+  <tr><td>${selFiles().length>1?'Scans included':'Scan'}</td><td colspan="3">${esc(viewDesc())}</td></tr>${extra||''}</table>`;
 }
 const sevCell=s=>`<span class="sev s${s}">${SEVN[s]}</span>`;
 function rptProgress(){
@@ -804,17 +965,25 @@ function sample(){
     if(/Red Hat/.test(h.os)){add(h,P.ossl,{iavm:P.ossl.iavm});add(h,P.cert)}
     if(/Windows/.test(h.os)&&i>5)add(h,P.smb);
   });
-  ingest(out,'sample','Sample data (fictional lab, 10 hosts)');refresh();
+  ingest(out,'Sample data (fictional lab)');refresh();
 }
 
 /* ---------- events ---------- */
 const pick=()=>$('#fileIn').click();
 $('#btnLoad').onclick=pick;$('#btnLoad2').onclick=pick;
+$('#btnZip').onclick=()=>$('#zipIn').click();
+$('#zipIn').onchange=e=>{loadFiles([...e.target.files]);e.target.value=''};
 $('#fileIn').onchange=e=>{loadFiles([...e.target.files]);e.target.value=''};
 $('#baseIn').onchange=e=>{loadFiles([...e.target.files],'base');e.target.value=''};
+$('#files').addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.sel;if(!id)return;e.target.checked?S.sel.add(id):S.sel.delete(id);S.vm=null;S.openHost=S.openPlugin=null;refresh()});
+$('#files').addEventListener('click',e=>{
+  if(e.target.closest('[data-selall]')){curFiles().forEach(f=>S.sel.add(f.id));S.vm=null;refresh();return}
+  if(e.target.closest('[data-selnone]')){S.sel.clear();S.vm=null;refresh();return}
+  const b=e.target.closest('[data-rmfile]');if(!b)return;const id=b.dataset.rmfile;const f=S.fileList.find(x=>x.id===id);S.fileList=S.fileList.filter(x=>x.id!==id);rebuild();refresh();toast('Removed '+(f?f.name:'file'))});
+$('#files').addEventListener('toggle',e=>{if(e.target.id==='scanDet')S.scanOpen=e.target.open},true);
 $('#sessIn').onchange=async e=>{const f=e.target.files[0];if(f)loadSession(await f.text(),f.name);e.target.value=''};
 $('#btnSample').onclick=sample;
-$('#btnClear').onclick=()=>{S.all.clear();S.files=[];S.base.clear();S.baseFiles=[];S.open.clear();S.openHost=S.openPlugin=null;refresh()};
+$('#btnClear').onclick=()=>{S.fileList=[];S.sel.clear();rebuild();S.open.clear();S.openHost=S.openPlugin=null;refresh()};
 const dz=document.body;
 dz.addEventListener('dragover',e=>{e.preventDefault();$('#empty').classList.add('over')});
 dz.addEventListener('dragleave',e=>{if(e.target===dz||e.target.id==='empty')$('#empty').classList.remove('over')});
@@ -857,7 +1026,7 @@ $('#view').addEventListener('click',e=>{
     if(a==='collapseAll')S.open.clear();
     if(a==='clearDone'){DONE.clear();saveDone();toast('Done marks cleared')}
     if(a==='loadBase'){$('#baseIn').click();return}
-    if(a==='clearBase'){S.base.clear();S.baseFiles=[];refresh();return}
+    if(a==='clearBase'){S.fileList=S.fileList.filter(f=>f.kind!=='base');rebuild();refresh();return}
     if(a==='markVerified'){const now=new Date().toISOString();let n=0;for(const g of compare().verifiable)if(!DONE.has(g.id)){DONE.set(g.id,{id:g.id,title:g.title,at:now,verified:true});n++}saveDone();toast(n+' fix action(s) marked Done (confirmed by rescan)')}
     if(a==='saveSess'){download(`acas_session_${stamp()}.json`,sessionJSON());return}
     if(a==='copySess'){copy(sessionJSON(),'session JSON');return}

@@ -15,8 +15,9 @@ Built for closed (air-gapped) environments. It needs no network, server, install
 - `.nessus` (Nessus v2 XML) scan results
 - Tenable.sc CSV exports (Vulnerability Detail List gives the most detail)
 - Nessus CSV exports
+- `.zip` files containing any of the above
 
-If you load several files, they are merged and duplicate host, plugin and port entries are dropped.
+Load several files, or one or more `.zip` files containing scans (zips inside zips work too), and they are merged with duplicate host, plugin and port entries dropped. Use the checkboxes in the **Scans** bar at the top to choose which scans to view. Open **Scan file details** to see each file's scan name, policy, dates and host count, or to remove a file.
 
 ## Features
 
