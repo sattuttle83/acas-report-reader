@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.1 - 2026-12-03
+
+- **Done checkbox for each host.** Each fix's Affected hosts list has a Done checkbox on every host row, and the Hosts tab worksheet has a matching Done column. The two stay in sync.
+  - Checking the last host marks the whole fix complete.
+  - Unchecking a host on a completed fix reopens it and keeps the other hosts checked.
+  - Unchecking the fix-level Done clears all its host checks.
+- A partly done fix shows an "N/M hosts done" tag in the Fix Plan.
+- Remediated tab and progress PDF have an "In progress, some hosts done" section listing the hosts still remaining.
+- Progress numbers, overdue counts, the "Hide done" filter, CSV Status columns and the scan comparison's "marked done but still detected" check all count each host.
+- The remediated CSV has a Status column (Complete, or Partial: N of M hosts).
+- The session file saves and restores host checks.
+
 ## 1.2.0 - 2026-12-03
 
 - **Scan checkboxes.** A Scans bar at the top lists every loaded scan with a checkbox, plus All and None buttons, so you can view any combination of scans. Every tab, export and PDF uses only the checked scans. Newly loaded scans start checked.

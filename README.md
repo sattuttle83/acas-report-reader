@@ -26,7 +26,7 @@ Load several files, or one or more `.zip` files containing scans (zips inside zi
   - IAVA/IAVB references
   - affected hosts with path, installed version and fixed version, taken from the plugin output
   - copy buttons for host names and IPs
-- **Remediated.** Mark fixes **Done** to track progress. The tab shows:
+- **Remediated.** Mark a whole fix **Done**, or check off each host as you finish it. Checking the last host completes the fix. The tab shows:
   - percent complete, by severity and for CAT I
   - hosts that are fully remediated
   - progress for each host
