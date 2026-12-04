@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1 - 2026-12-04
+
+- **Scan summary by file report has color**, like the other reports, on screen and in the PDF:
+  - severity column headers and counts use the colored severity labels
+  - the CAT I and Overdue boxes at the top are colored when not zero
+  - overdue counts and login problems are red
+  - closed % is green when above zero
+
 ## 1.3.0 - 2026-12-04
 
 - **Reports tab.** Every report in one place: pick a report, see a live preview on screen, then print or save it as PDF. Each report has a matching CSV button where there is one. System, preparer and marking can be edited right there, and the preview updates as you type. The reports:
