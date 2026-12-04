@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.3.0 - 2026-12-04
+
+- **Reports tab.** Every report in one place: pick a report, see a live preview on screen, then print or save it as PDF. Each report has a matching CSV button where there is one. System, preparer and marking can be edited right there, and the preview updates as you type. The reports:
+  - Executive summary (new): one page for leadership with headline numbers, severity table, top open fixes, most overdue and exceptions
+  - Scan summary by file (new): each zip with its totals, and every .nessus inside it with scan name, policy, dates, hosts, findings by severity, CAT I, open, closed, overdue and login problems. Has a matching CSV.
+  - Remediation progress
+  - Open fix plan
+  - Overdue findings (new)
+  - Exceptions and tracked items (new)
+  - Host worksheets: now prints many hosts, one per page (all hosts, hosts with open findings, or hosts with overdue findings)
+  - Scan health (new)
+  - Scan comparison
+- **Statuses and notes.** Every fix action has a status panel with these fields:
+  - Status: Open, Waiting on vendor, POA&M, Risk accepted, False positive or Done
+  - Ticket / CR number
+  - POA&M milestone date
+  - Notes
+
+  Each host row can also have its own status and note, which take priority over the fix-wide status. For example, one host can be a false positive while the rest are Done. Status tags show in the Fix Plan header.
+- **Closed and exceptions.** Done, False positive and Risk accepted count as closed. "Hide done" is now "Hide closed". POA&M items use their milestone date as the due date. The Remediated tab and progress PDF show:
+  - closed percent and counts by status
+  - an "Exceptions and tracked items" table with ticket, milestone and notes
+- **eMASS POA&M export.** A CSV with one row per open fix action, in eMASS POA&M template column order (Control Vulnerability Description through Resulting Residual Risk after Proposed Mitigations). It includes:
+  - plugin IDs as Security Checks
+  - Ongoing or Risk Accepted status
+  - scheduled completion from the milestone or due date
+  - remaining devices with IPs
+  - severity mapped to Very Low through Very High
+  - Office/Org and Controls / APs from Settings (default SI-2)
+  - ticket and notes in Comments
+- Findings CSV adds Ticket and POA&M Milestone columns. Status shows the real status, and Comments holds the notes.
+- **Scan health tab.** Checks each host's login status using Tenable's credential plugins:
+  - Problem: 21745, 104410, 110723, 26917, or no credentials in 19506
+  - Warning: 110385, 117885, 24786, 10428, 117886, or the scan is more than 30 days old
+  - OK: 117887, 141118, 110095
+
+  The tab shows what's wrong and the plugin output for each host, with buttons to copy problem host names or IPs and a CSV export. The Overview warning and the Hosts tab "Scan" column use it, and the progress PDF lists hosts with login problems.
+- **Compare scans: no false "fixed".** Findings that disappear from a host with a login problem in the current scan go into a separate "Gone but unconfirmed" group instead of counting as fixed.
+- **Scan picking moved into Scan file details.** The dark Scans bar is gone. Check scans in the View column of Scan file details, which now has a check-all box that shows a half-checked dash when only some scans are checked. The "Viewing N of M scans · hosts" count shows in its title line, or a warning when nothing is checked.
+- Session file saves fix and host statuses, notes, tickets and milestones.
+- Sample data includes a login failure and a privilege warning to demo Scan health.
+
 ## 1.2.1 - 2026-12-03
 
 - **Done checkbox for each host.** Each fix's Affected hosts list has a Done checkbox on every host row, and the Hosts tab worksheet has a matching Done column. The two stay in sync.

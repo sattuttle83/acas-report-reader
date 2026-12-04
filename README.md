@@ -17,7 +17,7 @@ Built for closed (air-gapped) environments. It needs no network, server, install
 - Nessus CSV exports
 - `.zip` files containing any of the above
 
-Load several files, or one or more `.zip` files containing scans (zips inside zips work too), and they are merged with duplicate host, plugin and port entries dropped. Use the checkboxes in the **Scans** bar at the top to choose which scans to view. Open **Scan file details** to see each file's scan name, policy, dates and host count, or to remove a file.
+Load several files, or one or more `.zip` files containing scans (zips inside zips work too), and they are merged with duplicate host, plugin and port entries dropped. Open **Scan file details** to choose which scans to view. Use the View checkboxes, or the check-all box at the top. It also shows each file's scan name, policy, dates and host count, and lets you remove a file.
 
 ## Features
 
@@ -40,11 +40,15 @@ Load several files, or one or more `.zip` files containing scans (zips inside zi
   It also offers to mark Done any fixes the rescan fully cleared.
 - **Due dates.** Set the number of days per severity on the Settings tab. Overdue and due-soon badges, an "Overdue only" filter and due-date columns run through the views, CSVs and PDFs.
 - **Session file.** Save your Done marks, report details and due-date settings to a .json file and load it later, on another machine or by a teammate. It contains no scan data.
+- **Reports.** One tab for every report, with a live preview, print or save as PDF, and a matching CSV. Includes a one-page executive summary and overdue, exceptions, scan health and multi-host worksheet reports.
+- **Statuses and notes.** Set each fix, or a single host, to Open, Waiting on vendor, POA&M, Risk accepted, False positive or Done, with a ticket/CR number, POA&M milestone date and notes. Exceptions show in the Remediated tab and progress PDF.
+- **eMASS POA&M export.** A CSV in eMASS POA&M template column order, ready to paste into your template.
+- **Scan health.** Flags hosts with login failures, insufficient privileges or missing credentials, using Tenable's credential plugins. Fixes on those hosts aren't counted as confirmed by a rescan.
 - **Overview.** Severity counts, exploitable findings, the fixes that clear the most findings, the most exposed hosts, and patch age buckets. It warns about hosts that were scanned without credentials.
 - **Hosts.** A worksheet for each host, listing its fix actions by severity.
 - **Vulnerabilities.** A view for each plugin with the synopsis, solution, CVEs and the plugin output for each host.
 - **Exports.**
-  - CSV: fix plan, findings worksheet with Status and Comments columns, remediated list, and a CSV for each host or fix
+  - CSV: fix plan, findings worksheet with Status, Ticket, Milestone and Comments columns, eMASS POA&M, remediated list, and a CSV for each host or fix
   - PDF: remediation progress report, open fix plan, scan comparison, and host worksheet. Each report has a header on every page and an optional marking (for example, CUI) at the top and bottom.
 
 ### PDF export
